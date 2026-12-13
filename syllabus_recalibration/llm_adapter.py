@@ -63,6 +63,8 @@ The JSON must have exactly this structure:
     }
   ],
   "priority_modules": ["<module name>", ...],
+  "reduction_modules": ["<module name>", ...],
+  "freeze_unmentioned_modules": <true or false>,
   "notes": "<any extra context not captured above>"
 }
 
@@ -78,9 +80,14 @@ Valid module names (use EXACTLY these strings):
 Rules:
 - If the instructor says "we did X in N hours", set actual_hours = N.
 - If the instructor says "give more time to X" or "focus on X", add X to priority_modules.
+- If the instructor says "reduce time from X", "take hours from X", or "cut X", add X to reduction_modules.
+- If the instructor says "do not increase any other module", set freeze_unmentioned_modules = true.
 - If hours are ambiguous, set confidence < 0.7.
 - If a module is not mentioned, do not include it in adjustments.
 - Do not invent hours that were not stated.
+- Do not calculate redistributed hours.
+- Do not put arithmetic expressions, comments, or formulas inside JSON values.
+- actual_hours must always be a plain number, for example 8.0.
 """
 
 _MODULE_HOURS_CONTEXT = """\
@@ -99,7 +106,7 @@ Current baseline hours per module (for reference only - do not output these):
 def parse_user_prompt(
     prompt: str,
     module_hours: Optional[Dict[str, float]] = None,
-) -> Tuple[List[UserAdjustment], List[int], str]:
+) -> Tuple[List[UserAdjustment], List[int], List[int], bool, str]:
     NAME_TO_ID = {
         "Algorithm Analysis":     1,
         "Linear Data Structures": 2,
@@ -122,6 +129,54 @@ def parse_user_prompt(
     if module_hours:
         default_hours.update(module_hours)
 
+    def _build_adjustment(name: str, actual: float, confidence: float) -> UserAdjustment:
+        original = default_hours.get(name, 0.0)
+        saved = round(original - actual, 4)
+        velocity = round(actual / original, 4) if original > 0 else 1.0
+        return UserAdjustment(
+            module_id=NAME_TO_ID[name],
+            module_name=name,
+            actual_hours=actual,
+            original_hours=original,
+            saved_hours=saved,
+            velocity=velocity,
+            confidence=confidence,
+        )
+
+    def _fallback_parse(notes: str) -> Tuple[List[UserAdjustment], List[int], List[int], bool, str]:
+        lower_prompt = prompt.lower()
+        adjustments: List[UserAdjustment] = []
+
+        for name in NAME_TO_ID:
+            name_pattern = re.escape(name.lower()).replace("\\ ", r"\s+")
+            patterns = [
+                rf"{name_pattern}\s+(?:took|taked|needed|used|completed|finished)\s+(\d+(?:\.\d+)?)\s*(?:hours|hrs|h)?",
+                rf"(?:completed|finished|did)\s+{name_pattern}\s+in\s+(\d+(?:\.\d+)?)\s*(?:hours|hrs|h)?",
+            ]
+            for pattern in patterns:
+                match = re.search(pattern, lower_prompt)
+                if match:
+                    adjustments.append(_build_adjustment(name, float(match.group(1)), 0.85))
+                    break
+
+        adjusted_ids = {a.module_id for a in adjustments}
+        priority_ids: List[int] = []
+        reduction_ids: List[int] = []
+
+        priority_cues = ("give more time", "more time to", "focus on", "increase")
+        reduction_cues = ("reduce", "take from", "borrow from", "cut", "decrease")
+
+        for name, mid in NAME_TO_ID.items():
+            name_lower = name.lower()
+            if mid not in adjusted_ids and any(cue in lower_prompt for cue in priority_cues) and name_lower in lower_prompt:
+                priority_ids.append(mid)
+            if mid not in adjusted_ids and any(cue in lower_prompt for cue in reduction_cues) and name_lower in lower_prompt:
+                reduction_ids.append(mid)
+
+        priority_ids = [mid for mid in priority_ids if mid not in reduction_ids]
+        freeze = "do not increase any other" in lower_prompt or "don't increase any other" in lower_prompt
+        return adjustments, priority_ids, reduction_ids, freeze, notes
+
     system_prompt = _PARSER_SYSTEM + "\n" + _MODULE_HOURS_CONTEXT
     raw = _chat(system_prompt, prompt, max_tokens=512)
 
@@ -132,7 +187,7 @@ def parse_user_prompt(
         parsed: Dict[str, Any] = json.loads(raw)
     except json.JSONDecodeError:
         print(f"[llm_adapter] JSON parse failed. Raw output:\n{raw}")
-        return [], [], "LLM parse failed - no adjustments extracted."
+        return _fallback_parse("LLM JSON was invalid; used deterministic fallback parser.")
 
     adjustments: List[UserAdjustment] = []
     for item in parsed.get("adjustments", []):
@@ -142,27 +197,37 @@ def parse_user_prompt(
             print(f"[llm_adapter] Unknown module name: '{name}' - skipped.")
             continue
 
-        actual   = float(item.get("actual_hours", 0.0))
-        original = default_hours.get(name, 0.0)
-        saved    = round(original - actual, 4)
-        velocity = round(actual / original, 4) if original > 0 else 1.0
-        conf     = float(item.get("confidence", 0.5))
+        try:
+            actual = float(item.get("actual_hours", 0.0))
+            conf = float(item.get("confidence", 0.5))
+        except (TypeError, ValueError):
+            print(f"[llm_adapter] Invalid hours for '{name}' - using deterministic fallback parser.")
+            return _fallback_parse("LLM returned non-numeric hours; used deterministic fallback parser.")
 
-        adjustments.append(UserAdjustment(
-            module_id=mid,
-            module_name=name,
-            actual_hours=actual,
-            original_hours=original,
-            saved_hours=saved,
-            velocity=velocity,
-            confidence=conf,
-        ))
+        adjustments.append(_build_adjustment(name, actual, conf))
 
     priority_names: List[str] = parsed.get("priority_modules", [])
+    reduction_names: List[str] = parsed.get("reduction_modules", [])
     priority_ids = [NAME_TO_ID[n] for n in priority_names if n in NAME_TO_ID]
+    reduction_ids = [NAME_TO_ID[n] for n in reduction_names if n in NAME_TO_ID]
+
+    lower_prompt = prompt.lower()
+    freeze_unmentioned = bool(parsed.get("freeze_unmentioned_modules", False))
+    if "do not increase any other" in lower_prompt or "don't increase any other" in lower_prompt:
+        freeze_unmentioned = True
+
+    reduce_cues = ("reduce", "take from", "borrow from", "cut", "decrease")
+    if any(cue in lower_prompt for cue in reduce_cues):
+        for name, mid in NAME_TO_ID.items():
+            if name.lower() in lower_prompt and mid not in [a.module_id for a in adjustments]:
+                if mid not in reduction_ids:
+                    reduction_ids.append(mid)
+                if mid in priority_ids:
+                    priority_ids.remove(mid)
+
     notes: str = parsed.get("notes", "")
 
-    return adjustments, priority_ids, notes
+    return adjustments, priority_ids, reduction_ids, freeze_unmentioned, notes
 
 
 # ---------------------------------------------------------------------------

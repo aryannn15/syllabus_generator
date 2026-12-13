@@ -111,18 +111,25 @@ def run_recalibration(
     print("[pipeline] Parsing user prompt …")
     module_hours = {m.module_name: m.original_hours for m in modules}
     try:
-        adjustments, priority_ids, notes = parse_user_prompt(user_prompt, module_hours)
+        adjustments, priority_ids, reduction_ids, freeze_unmentioned, notes = parse_user_prompt(user_prompt, module_hours)
         print(f"[pipeline] Parsed {len(adjustments)} adjustment(s), "
-              f"{len(priority_ids)} priority module(s).")
+              f"{len(priority_ids)} priority module(s), "
+              f"{len(reduction_ids)} reduction module(s).")
     except Exception as e:
         print(f"[pipeline] LLM parse error: {e}")
         print("[pipeline] Falling back to zero adjustments (LM Studio may not be running).")
-        adjustments, priority_ids, notes = [], [], ""
+        adjustments, priority_ids, reduction_ids, freeze_unmentioned, notes = [], [], [], False, ""
 
     # 3. Redistribute hours
     print("[pipeline] Running redistribution engine …")
     engine = RedistributionEngine()
-    result = engine.redistribute(modules, adjustments, priority_module_ids=priority_ids)
+    result = engine.redistribute(
+        modules,
+        adjustments,
+        priority_module_ids=priority_ids,
+        reduction_module_ids=reduction_ids,
+        freeze_unmentioned=freeze_unmentioned,
+    )
 
     # 4. Print console summary
     _print_summary(result)

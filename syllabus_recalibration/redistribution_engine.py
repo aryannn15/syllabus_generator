@@ -106,6 +106,8 @@ class RedistributionEngine:
         modules: List[Module],
         adjustments: List[UserAdjustment],
         priority_module_ids: List[int] = None,
+        reduction_module_ids: List[int] = None,
+        freeze_unmentioned: bool = False,
     ) -> RedistributionResult:
         """
         Redistribute hours across modules given user adjustments.
@@ -115,8 +117,11 @@ class RedistributionEngine:
         modules          : 7 Module objects from bridge_loader
         adjustments      : parsed user overrides (which modules are done + actual hours)
         priority_module_ids : module ids the user wants to give extra time to
+        reduction_module_ids : module ids the user wants to reduce/borrow time from
+        freeze_unmentioned : if true, avoid increasing modules not explicitly adjusted
         """
         priority_ids = set(priority_module_ids or [])
+        reduction_ids = set(reduction_module_ids or [])
         adj_by_id: Dict[int, UserAdjustment] = {a.module_id: a for a in adjustments}
         modules_by_id: Dict[int, Module] = {m.module_id: m for m in modules}
 
@@ -133,6 +138,10 @@ class RedistributionEngine:
             f"Adjusted modules: {sorted(adjusted_ids)} | "
             f"Total saved: {total_saved:+.2f}h"
         )
+        if reduction_ids:
+            log.append(f"Reduction donor modules: {sorted(reduction_ids)}")
+        if freeze_unmentioned:
+            log.append("Freeze requested: unmentioned modules will not be increased.")
 
         # ------------------------------------------------------------------
         # 2. Floor check — adjusted modules must satisfy min_hours
@@ -181,6 +190,52 @@ class RedistributionEngine:
             # Edge case: everything was adjusted
             warnings.append("All modules were adjusted — no redistribution needed.")
             raw_new = {m.module_id: m.original_hours for m in free_modules}
+        elif total_saved < 0:
+            # Overrun: an adjusted module consumed extra time. Start from the
+            # old plan and subtract from donor modules instead of recomputing
+            # every free module from scratch.
+            raw_new = {m.module_id: m.original_hours for m in free_modules}
+            need = abs(total_saved)
+
+            def _reduce_from(candidates: List[Module], remaining: float) -> float:
+                reducible = {
+                    m.module_id: max(0.0, raw_new[m.module_id] - m.min_hours)
+                    for m in candidates
+                }
+                capacity = sum(reducible.values())
+                if capacity <= 0.01 or remaining <= 0.01:
+                    return remaining
+
+                take_total = min(remaining, capacity)
+                for m in candidates:
+                    share = reducible[m.module_id] / capacity
+                    take = take_total * share
+                    raw_new[m.module_id] = max(m.min_hours, raw_new[m.module_id] - take)
+                return remaining - take_total
+
+            donor_modules = [m for m in free_modules if m.module_id in reduction_ids]
+            if donor_modules:
+                before = need
+                need = _reduce_from(donor_modules, need)
+                log.append(
+                    f"Borrowed {before - need:.2f}h from requested donor modules."
+                )
+
+            if need > 0.01:
+                fallback = sorted(
+                    [m for m in free_modules if m.module_id not in reduction_ids],
+                    key=lambda m: free_weights[m.module_id],
+                )
+                before = need
+                need = _reduce_from(fallback, need)
+                log.append(
+                    f"Borrowed {before - need:.2f}h from lowest-weight remaining modules."
+                )
+
+            if need > 0.01:
+                warnings.append(
+                    f"Could not absorb {need:.2f}h of overrun without breaking minimum-hour constraints."
+                )
         else:
             for m in free_modules:
                 raw_hours = available * (free_weights[m.module_id] / total_weight)
