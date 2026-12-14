@@ -1,0 +1,27 @@
+{
+  "source": "Values reported in the supplied manuscript; not independently recomputed from this repository.",
+  "evaluation_scope": "Data Structures and Algorithms",
+  "reported_corpus": {
+    "syllabi": 20,
+    "examination_papers": 30,
+    "questions": 200,
+    "examination_period": "five academic years",
+    "gold_labels": "described as expert-verified in the manuscript"
+  },
+  "topic_mapping": {
+    "accuracy": 0.895,
+    "macro_f1": 0.888
+  },
+  "bloom_classification": {
+    "accuracy": 0.86,
+    "macro_f1": 0.85
+  },
+  "topic_ranking_vs_faculty": {
+    "spearman_rho": 0.82,
+    "top_5_overlap_fraction": 0.8,
+    "top_10_overlap_fraction": 0.9,
+    "mean_rank_difference": 1.7,
+    "topics_compared": 20
+  },
+  "reproducibility_note": "The question-level evaluation records, corresponding gold labels, system predictions, and faculty ranking were not found in the repository materials inspected. These aggregate values therefore remain manuscript-reported results."
+}

@@ -78,6 +78,14 @@ The manuscript reports an evaluation involving 20 DSA syllabi, 30 VIT examinatio
 
 The manuscript also discusses downstream explanations and practice questions. The principal reproducible code path in this repository is the analysis, ranking, curriculum allocation, and instructor-feedback recalibration workflow described above. Do not treat reported experimental metrics or downstream demonstrations as automatically reproducible through the command-line pipeline without the corresponding evaluation data, model configuration, and generation components.
 
+Supplementary reproducibility files are in `reproducibility/`. They include the aggregate metrics exactly as reported in the manuscript, the two reported module-hour scenarios, an evaluation script, blank schemas for question-level labels and faculty rankings, and the model settings that can be verified from the current source. The question-level evaluation set and faculty ranking were not available in the repository when these materials were prepared; templates are deliberately empty and do not stand in for those data.
+
+### Examination data and redistribution permission
+
+The repository contains source examination documents in `data/` locally, but this directory is ignored by Git. Do not add or publish those papers, answer keys, or question-level derivatives unless redistribution permission has been confirmed with the rights holder. The expert-verified 200-question evaluation records and their ground-truth labels were not located as a distinct dataset. Once permission and the approved annotation set are available, place the approved, de-identified records in a documented data package and update the evaluation commands to point to it.
+
+The exact evaluation-time model artifact and complete runtime configuration were not recorded in the available source. The known identifiers are documented in `reproducibility/model_configuration.json`; missing versions, revisions, and runtime details are marked there rather than inferred.
+
 ## Limitations
 
 - Topic vocabularies, aliases, thresholds, boosts, and prerequisite relationships require subject-specific configuration and review.

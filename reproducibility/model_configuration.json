@@ -1,0 +1,27 @@
+{
+  "topic_mapping": {
+    "embedding_model_identifier": "all-MiniLM-L6-v2",
+    "sentence_transformers_model_loading": "local_files_only=True",
+    "rule_and_embedding_score_blend": "1.2 * rule_component + 3.5 * embedding_similarity",
+    "source": "Checked-in config.py and utils.py"
+  },
+  "bloom_classification": {
+    "method": "Configured rule/verb based classifier",
+    "levels_in_analysis": ["Remember", "Understand", "Apply", "Analyze", "Create"],
+    "source": "Checked-in config.py and utils.py"
+  },
+  "local_language_model": {
+    "provider_interface": "LM Studio OpenAI-compatible API",
+    "base_url": "http://localhost:1234/v1",
+    "model_identifier": "qwen2.5-coder-3b-instruct",
+    "temperature": 0.1,
+    "source": "Checked-in syllabus_recalibration/llm_adapter.py"
+  },
+  "unreported_or_environment_dependent": [
+    "Exact Sentence Transformers package version used for manuscript evaluation",
+    "Embedding model artifact revision or checksum used for manuscript evaluation",
+    "Exact LM Studio and model quantization/build used for the recalibration figures",
+    "Hardware and inference runtime details",
+    "Dataset split, random seed, and per-question prediction files for reported classification metrics"
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "source": "Module-hour values reported in the supplied manuscript, Table 15 and Sections 7.7-7.8.",
+  "course_total_hours": 45.0,
+  "cases": [
+    {
+      "case": "early_completion",
+      "instructor_feedback": "Algorithm Analysis completed in 6 hours instead of 13.75 hours; give additional emphasis to Trees and Graphs.",
+      "modules": [
+        {"name": "Algorithm Analysis", "original_hours": 13.75, "actual_hours": 6.0, "reported_final_hours": 6.0},
+        {"name": "Linear Data Structures", "original_hours": 10.0, "reported_final_hours": 7.25},
+        {"name": "Searching and Sorting", "original_hours": 5.0, "reported_final_hours": 7.5},
+        {"name": "Trees", "original_hours": 8.25, "reported_final_hours": 12.0},
+        {"name": "Heaps and AVL Trees", "original_hours": 2.75, "reported_final_hours": 4.25},
+        {"name": "Graphs", "original_hours": 4.0, "reported_final_hours": 6.0},
+        {"name": "Hashing", "original_hours": 1.25, "reported_final_hours": 2.0}
+      ],
+      "reported_total_hours": 45.0,
+      "reported_adjusted_module_difficulty": "Easy"
+    },
+    {
+      "case": "instructional_overrun",
+      "instructor_feedback": "Graphs required 8 hours instead of 4; recover time mainly from Hashing and Searching and Sorting without increasing other modules.",
+      "modules": [
+        {"name": "Algorithm Analysis", "original_hours": 13.75, "reported_final_hours": 13.5},
+        {"name": "Linear Data Structures", "original_hours": 10.0, "reported_final_hours": 10.0},
+        {"name": "Searching and Sorting", "original_hours": 5.0, "reported_final_hours": 1.5},
+        {"name": "Trees", "original_hours": 8.25, "reported_final_hours": 8.25},
+        {"name": "Heaps and AVL Trees", "original_hours": 2.75, "reported_final_hours": 2.75},
+        {"name": "Graphs", "original_hours": 4.0, "actual_hours": 8.0, "reported_final_hours": 8.0},
+        {"name": "Hashing", "original_hours": 1.25, "reported_final_hours": 1.0}
+      ],
+      "reported_total_hours": 45.0,
+      "reported_adjusted_module_difficulty": "Hard"
+    }
+  ]
+}
