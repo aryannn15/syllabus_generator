@@ -1,99 +1,158 @@
 # Historical Examination-Driven Adaptive Curriculum Planning
 
-This repository contains a Python implementation for analyzing past examination questions and producing a syllabus plan informed by examination evidence. The workflow combines question-to-topic mapping, Bloom cognitive-level labels, topic importance analysis, prerequisite-aware ordering, and instructional-hour allocation. A separate recalibration workflow accepts instructor feedback and exports an updated plan.
+This repository implements a Data Structures and Algorithms (DSA) workflow that processes historical examination material, maps questions to syllabus topics, estimates topic importance, and builds a curriculum plan with instructional-hour allocations. A separate recalibration workflow accepts instructor feedback and produces revised module-hour plans.
 
-## What is implemented
+## Repository contents
 
-### Examination analysis
+### Examination papers and answer keys
 
-1. Place supported question papers and answer keys (`.pdf` or `.docx`) in `data/`.
-2. Run `python main.py` to extract text, identify question/answer entries, map questions to syllabus topics, assign a Bloom level, and write one JSON result per input document to `output/`.
-3. Run `python analysis.py` to aggregate the question results into topic frequencies and weighted importance scores. The score uses Bloom level, mapping confidence, and primary/secondary topic role; configured topic boosts and noise adjustments are also applied. Results are written as JSON and CSV.
-4. Run `python curriculum.py` to allocate the configured course-hour total across topics, assign difficulty estimates, and order topics subject to the prerequisite relationships configured in the code. The default course total is 45 hours, with allocations in quarter-hour increments. Results are written as JSON and CSV.
+The repository currently includes these 14 source examination documents at its root:
 
-The topic vocabulary, matching rules, and syllabus configuration are specific to the included DSA example and are not automatically learned for arbitrary courses.
+- `B2_CATI_QP.pdf`
+- `BCSE202L-A1- Key.pdf`
+- `BCSE202L-A2- Key.pdf`
+- `C1_DSA_CAT-2_KEY.docx`
+- `C2 SLOT - CAT 1_QP_Key.pdf`
+- `C2_DSA_CAT-2_KEY.pdf`
+- `C2_TC2_CO.docx`
+- `CAT-1 B1 SLOT DSA QP.pdf`
+- `CAT-I QP -G1.doc`
+- `CAT2_G1_Key.doc`
+- `CATII_B1_QP.pdf`
+- `CATII_B2_QP.pdf`
+- `CATI_G2.pdf`
+- `CAT_II_G2_DSA_2019 Key.doc`
 
-### Instructor-guided recalibration
+The processing script reads supported documents from `data/` and currently accepts PDF and DOCX. The checked-in root documents are research/source materials; copy only the documents that you are authorized to process into `data/`. Legacy `.doc` files are included in the repository inventory but are not among the extensions handled by the current automated ingestion script.
 
-The `syllabus_recalibration/` directory contains a second workflow. It loads the analysis and curriculum data, creates seven course modules, accepts instructor feedback through a local OpenAI-compatible LLM service, redistributes hours with deterministic code, and exports CSV, HTML, DOCX, and PDF reports.
+### Main code and data
 
-The LLM is used to interpret instructor instructions and draft a narrative. Hour calculations and constraints are handled by the redistribution engine. Start LM Studio with a compatible model and API server available at `http://localhost:1234/v1`; the configured model identifier is `qwen2.5-coder-3b-instruct`. If the model is unavailable or returns invalid structured output, parsing may fall back to limited deterministic prompt extraction. Review parsed adjustments and generated allocations before using them.
+- `main.py`, `utils.py`, `config.py`: document processing, question parsing, topic mapping, and Bloom-level rules.
+- `analysis.py`: aggregation of mapped question records into topic frequencies, confidence/Bloom-weighted scores, normalized topic importance, and rankings.
+- `curriculum.py`: topic difficulty estimates, prerequisite-aware topic ordering, and hour allocation for the configured DSA syllabus.
+- `syllabus_topic_data.json`, `question_for_pattern.json`: structured topic and question-related data used by the project.
+- `syllabus_recalibration/`: instructor-feedback parser, deterministic module-hour redistribution engine, report exporters, and input snapshots.
+- `reproducibility/`: evaluation utility, manuscript-reported result summary, reported recalibration scenarios, known model configuration, and templates for the evaluation labels and faculty ranking.
+- `Copy of deepseek-coder-1.3b-base.ipynb`, `DSA_Syllabus_Chatbot.ipynb`: exploratory notebooks; they are separate from the main command-line pipeline.
 
-## Requirements
+## Analysis workflow
 
-Python 3.10 or later is recommended. Create and activate a virtual environment, then install the root dependencies:
+The main pipeline has three command-line stages. Run them from the repository root and in order.
+
+### 1. Extract and classify examination questions
+
+Put authorized PDF/DOCX papers or answer keys in `data/`, then run:
+
+```bash
+python main.py
+```
+
+For each supported input document, the program extracts text, detects question/answer structure, maps each parsed question to a primary and optional secondary topic, estimates mapping confidence, assigns a Bloom level, and writes a JSON file under `output/`.
+
+The question record includes the question text, answer text when extracted, topic labels, confidence, Bloom label, source type, and mapping score details. Parsing and classification are automated estimates; review them before treating them as validated labels.
+
+### 2. Aggregate topic evidence
+
+```bash
+python analysis.py
+```
+
+The analysis stage reads per-document JSON records in `output/` and writes topic analysis as JSON and CSV. Its implemented question contribution is:
+
+```text
+contribution = Bloom weight × mapping confidence × topic-role weight
+```
+
+Bloom weights are Remember=1, Understand=2, Apply=3, Analyze=4, Create=5. A primary topic has role weight 1.0; a secondary topic has role weight 0.45. Records below the configured confidence threshold are excluded. The implementation also applies configured low-frequency penalties and core-topic boosts, then normalizes scores to relative percentages and ranks topics. The detailed values and evidence references are included in the analysis output.
+
+### 3. Generate a topic-level curriculum
+
+```bash
+python curriculum.py
+```
+
+The curriculum stage uses the topic-analysis output, configured topic-to-module membership, and a manually configured prerequisite graph. It places prerequisites before dependent topics when both are included, estimates topic difficulty from Bloom distribution, normalized importance/frequency, and configured topic boosts, and allocates the requested total hours using quarter-hour increments. The default total is 45 hours and the minimum allocation is one hour per included topic. JSON and CSV outputs are written under `output/`.
+
+Prerequisites are explicitly configured domain knowledge. They are not automatically discovered from textbooks or examination text. If a prerequisite is missing from the selected topic set, the output can report it as unavailable; inspect the generated plan for coverage and ordering.
+
+## Instructor-guided module recalibration
+
+The separate `syllabus_recalibration/` workflow starts from the checked-in curriculum and topic-analysis snapshots and creates a seven-module plan. It uses configured book weights and PYQ-derived module scores. The LLM interprets instructor feedback and drafts a narrative; the redistribution engine performs the hour calculations.
+
+The module score used by the engine is:
+
+```text
+weight = 0.6 × normalized PYQ score + 0.4 × book weight
+```
+
+The engine supports instructor-stated actual hours, priority modules, reduction/donor modules, a fixed 45-hour total, minimum module hours, a maximum growth factor, quarter-hour rounding, and difficulty reclassification from the ratio of actual to original hours. With an overrun, requested donor modules are reduced first; if their available reducible hours do not cover the overrun, additional eligible modules may be reduced to preserve the total. Review the parsed instruction, warnings, adjustment log, and final totals.
+
+The local language-model settings present in the current code are LM Studio’s OpenAI-compatible endpoint at `http://localhost:1234/v1` and model identifier `qwen2.5-coder-3b-instruct`. The model must be loaded and the local API server running. The parser includes a limited deterministic fallback for supported prompt forms when model output is invalid; this fallback is not a general-purpose natural-language parser. Outputs should be reviewed by an instructor.
+
+## Setup
+
+Python 3.10 or later is recommended. From the repository root:
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
+python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
-```
-
-Install the recalibration dependencies as well:
-
-```bash
 python -m pip install -r syllabus_recalibration/requirements.txt
 ```
 
-The semantic mapper uses Sentence Transformers and may download its configured embedding model on first use. The recalibration workflow uses a local LM Studio server for natural-language instruction parsing and narrative generation.
+The topic mapper uses Sentence Transformers with the configured `all-MiniLM-L6-v2` model and loads the model from the local cache (`local_files_only=True`). Make sure that model is available locally before running `main.py`; the current code does not fetch it automatically. The recalibration package uses the OpenAI Python client to communicate with LM Studio.
 
-## Running the workflows
+## Recalibration command
 
-From the repository root, run the examination analysis stages in order:
-
-```bash
-python main.py
-python analysis.py
-python curriculum.py
-```
-
-To run instructor-guided recalibration, first start the local model server, then run the pipeline from its directory:
+Start LM Studio’s local server with the configured model loaded. Then run from the recalibration directory:
 
 ```bash
 cd syllabus_recalibration
-python pipeline.py "Graphs took 8 hours instead of 4 hours. Keep the 45-hour course total fixed and reduce time from Hashing and Searching and Sorting."
+python pipeline.py "Graphs took 8 hours instead of 4 hours. Keep the 45-hour course total fixed, reduce time mainly from Hashing and Searching and Sorting, and do not increase any other module."
 ```
 
-The pipeline writes the recalibrated plan under `syllabus_recalibration/output/`. Actual filenames and formats are printed when the run completes. If a user states a fixed total, actual teaching hours, donor modules, or modules that must not increase, inspect the parsed instruction and adjustment log; ambiguous instructions or invalid model output can affect the result.
+The pipeline prints the parsed adjustment, module allocations, hour deltas, conservation total, adjustment log, warnings, and narrative. It exports CSV, HTML, DOCX, and PDF outputs to `syllabus_recalibration/output/`.
 
-## Inputs and outputs
+The recalibration stage consumes the checked-in `adaptive_curriculum.json`, `topic_analysis.json`, and `book_weights.json` snapshots; it does not automatically regenerate those snapshots. To use newly analyzed examination data, first run the main analysis stages and deliberately update the recalibration input snapshots as appropriate.
 
-- `data/`: local examination documents. This directory is ignored by Git; add your own documents.
-- `output/`: generated question mappings, topic analysis, and curriculum reports. This directory is ignored by Git.
-- `syllabus_recalibration/adaptive_curriculum.json` and `topic_analysis.json`: input snapshots used by recalibration.
-- `syllabus_recalibration/book_weights.json`: configured book-derived module weights used by recalibration.
-- `syllabus_recalibration/output/`: exported recalibration reports; generated output is not tracked.
+## Reproducibility and manuscript results
 
-The repository includes sample structured outputs and source examination documents. Check permissions and copyright before redistributing examination materials or derived datasets.
+The supplied manuscript reports an evaluation on 200 expert-verified DSA examination questions drawn from 30 VIT papers and describes use of 20 DSA syllabi. It reports:
 
-## Method summary
+- Topic mapping: 89.5% accuracy and 88.8% Macro-F1.
+- Bloom classification: 86.0% accuracy and 85.0% Macro-F1.
+- Topic ranking compared with faculty ranking: Spearman correlation 0.82, Top-5 overlap 80%, Top-10 overlap 90%, and mean rank difference 1.7 across 20 topics.
 
-For a question, topic mapping combines curriculum-specific keyword/rule evidence with semantic similarity between question/answer text and topic descriptions. The mapper records a primary topic, optional secondary topics, confidence, and a Bloom label. Topic analysis accumulates weighted evidence using the Bloom level, confidence, and topic role. Curriculum planning then applies configured topic-to-module mappings and prerequisite edges, estimates difficulty from cognitive-level and importance/frequency signals, and distributes the configured total hours.
+These aggregate values are transcribed from the manuscript into `reproducibility/reported_results.json`; they have not been independently recomputed from the repository. The repository does not currently contain a distinct 200-row expert-labeled evaluation dataset, corresponding gold labels and predictions, or the faculty reference ranking. The tracked source papers are not a substitute for those annotation artifacts. `reproducibility/evaluation_labels_template.csv` and `faculty_ranking_template.csv` are empty schemas, not data.
 
-Recalibration uses a module-level weight of `0.6 × PYQ score + 0.4 × book weight`, with optional priority boosts, a minimum-hour floor, a maximum growth factor, quarter-hour rounding, and a total-hour conservation adjustment. Instructor actual hours are treated as fixed inputs subject to the configured minimum. Prerequisite sequencing applies in the topic-level curriculum stage; the module-level recalibration stage does not infer new prerequisite relationships.
+Use the provided evaluation utility with an approved labeled CSV:
 
-## Relationship to the manuscript
+```bash
+python reproducibility/evaluate_labels.py approved_labels.csv --truth topic_true --prediction topic_pred
+python reproducibility/evaluate_labels.py approved_labels.csv --truth bloom_true --prediction bloom_pred
+```
 
-The manuscript reports an evaluation involving 20 DSA syllabi, 30 VIT examination papers, and 200 expert-verified questions. It reports topic-mapping accuracy of 89.5% (Macro-F1 88.8%), Bloom classification accuracy of 86.0% (Macro-F1 85.0%), and agreement measures for topic ranking against faculty rankings. These are manuscript-reported experimental results; the repository does not include a complete evaluation dataset or scripts that reproduce every reported metric from a clean checkout.
+The utility reports accuracy, macro precision, macro recall, and Macro-F1. It does not recreate manuscript metrics unless the matching question-level labels and predictions are supplied.
 
-The manuscript also discusses downstream explanations and practice questions. The principal reproducible code path in this repository is the analysis, ranking, curriculum allocation, and instructor-feedback recalibration workflow described above. Do not treat reported experimental metrics or downstream demonstrations as automatically reproducible through the command-line pipeline without the corresponding evaluation data, model configuration, and generation components.
+The two 45-hour recalibration cases reported in the manuscript are recorded in `reproducibility/recalibration_experiments.json`. They preserve the paper’s reported figures and are not generated outputs asserted to be reproducible from every prompt/model run. Known model identifiers and implementation settings are in `reproducibility/model_configuration.json`; unavailable versions, artifact revisions, evaluation splits, seeds, and runtime details are explicitly marked as unreported.
 
-Supplementary reproducibility files are in `reproducibility/`. They include the aggregate metrics exactly as reported in the manuscript, the two reported module-hour scenarios, an evaluation script, blank schemas for question-level labels and faculty rankings, and the model settings that can be verified from the current source. The question-level evaluation set and faculty ranking were not available in the repository when these materials were prepared; templates are deliberately empty and do not stand in for those data.
+## Data rights and privacy
 
-### Examination data and redistribution permission
+The source examination files are tracked in this public repository. Confirm that you have permission from the relevant rights holders to redistribute them and any question-level derivatives before sharing or using the repository in a public release. No redistribution permission is documented in this repository. The automated `data/` input directory and generated `output/` directory are ignored by Git; this prevents new local input/output files from being added by default, but it does not remove the source documents already tracked at the repository root.
 
-The repository contains source examination documents in `data/` locally, but this directory is ignored by Git. Do not add or publish those papers, answer keys, or question-level derivatives unless redistribution permission has been confirmed with the rights holder. The expert-verified 200-question evaluation records and their ground-truth labels were not located as a distinct dataset. Once permission and the approved annotation set are available, place the approved, de-identified records in a documented data package and update the evaluation commands to point to it.
-
-The exact evaluation-time model artifact and complete runtime configuration were not recorded in the available source. The known identifiers are documented in `reproducibility/model_configuration.json`; missing versions, revisions, and runtime details are marked there rather than inferred.
+Do not describe automatically generated labels as expert-verified ground truth. Keep gold labels and predictions distinct, document annotators and adjudication where appropriate, and remove personal or sensitive information before publishing any evaluation data.
 
 ## Limitations
 
-- Topic vocabularies, aliases, thresholds, boosts, and prerequisite relationships require subject-specific configuration and review.
-- Bloom levels and mapping confidence are automated estimates and can be wrong; the outputs should be checked by a domain expert.
-- PYQ frequency indicates historical assessment emphasis, not a complete measure of educational value or student learning.
-- The recalibration prompt interpreter is model-dependent. Review its parsed adjustments, constraints, warnings, and final hour totals.
-- Hour allocations are recommendations for instructor review, not evidence that a curriculum improves learning outcomes.
+- The current topic vocabulary, extraction behavior, topic prototypes, and prerequisite graph are configured for the DSA example; arbitrary subjects need their own configuration and validation.
+- PDF/DOCX parsing can fail on scans, unusual layouts, tables, or multi-column documents and should be checked against the source papers.
+- Topic mapping, confidence, and Bloom classification are automated estimates and can be wrong.
+- Examination frequency measures historical assessment emphasis; it is not a complete measure of pedagogical importance or student learning.
+- The prerequisite graph is manually configured and the recalibration stage does not infer prerequisites.
+- Recalibration prompt interpretation depends on the local model or limited fallback parser. Validate adjustments and the final allocation before use.
+- The reported recalibration scenarios demonstrate allocation behavior; they do not establish improved learning outcomes.
 
-## License and data
+## License
 
-No license file is currently provided. Unless a license is added, reuse of this repository’s code is not granted by default. Examination papers and other source materials may have separate rights and should not be redistributed without permission.
+No software license is included. Unless a license is added, reuse of the code is not granted by default. Examination documents may carry separate copyright and redistribution restrictions.
