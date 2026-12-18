@@ -6,7 +6,18 @@ This repository implements a Data Structures and Algorithms (DSA) workflow that 
 
 ### Examination papers and answer keys
 
-The repository currently includes these 14 source examination documents at its root:
+All examination material used in this project is provided in two combined PDF files at the repository root:
+
+| File | Contents |
+|---|---|
+| [`DSA_All_Question_Papers.pdf`](DSA_All_Question_Papers.pdf) | All 6 question papers in one file (11 pages): CAT-I G1, CAT-I B1, CAT-I B2, CAT-I G2, CAT-II B1 and CAT-II B2. |
+| [`DSA_All_Answer_Keys.pdf`](DSA_All_Answer_Keys.pdf) | All 8 answer keys in one file (51 pages): CAT-1 A1, CAT-1 A2, CAT-1 C2 (question paper and key together), CAT-2 C1, CAT-2 C2, CAT-2 C2+TC2, CAT-II G1 and CAT-II G2. |
+
+Each paper starts on a new page and has its own bookmark, so you can jump to it from the PDF sidebar. In the CAT-I G1 paper, some lines are struck through in red in the original Word file; the combined file shows them as normal text so that every question is readable.
+
+**These are the only question papers and answer keys this project will share.** No further papers will be added to this repository or shared on request.
+
+The individual source files that the combined PDFs were made from are also kept at the repository root:
 
 - `B2_CATI_QP.pdf`
 - `BCSE202L-A1- Key.pdf`
@@ -23,7 +34,7 @@ The repository currently includes these 14 source examination documents at its r
 - `CATI_G2.pdf`
 - `CAT_II_G2_DSA_2019 Key.doc`
 
-The processing script reads supported documents from `data/` and currently accepts PDF and DOCX. The checked-in root documents are research/source materials; copy only the documents that you are authorized to process into `data/`. Legacy `.doc` files are included in the repository inventory but are not among the extensions handled by the current automated ingestion script.
+The processing script reads supported documents from `data/` and currently accepts PDF and DOCX. To run it, copy the individual source files you want to process into `data/`. Use the individual files rather than the combined PDFs, because the script treats each input file as one paper. Legacy `.doc` files are included in the repository inventory but are not among the extensions handled by the current automated ingestion script.
 
 ### Main code and data
 
@@ -41,7 +52,7 @@ The main pipeline has three command-line stages. Run them from the repository ro
 
 ### 1. Extract and classify examination questions
 
-Put authorized PDF/DOCX papers or answer keys in `data/`, then run:
+Put the PDF/DOCX papers or answer keys you want to process in `data/`, then run:
 
 ```bash
 python main.py
@@ -124,7 +135,7 @@ The supplied manuscript reports an evaluation on 200 expert-verified DSA examina
 - Bloom classification: 86.0% accuracy and 85.0% Macro-F1.
 - Topic ranking compared with faculty ranking: Spearman correlation 0.82, Top-5 overlap 80%, Top-10 overlap 90%, and mean rank difference 1.7 across 20 topics.
 
-These aggregate values are transcribed from the manuscript into `reproducibility/reported_results.json`; they have not been independently recomputed from the repository. The repository does not currently contain a distinct 200-row expert-labeled evaluation dataset, corresponding gold labels and predictions, or the faculty reference ranking. The tracked source papers are not a substitute for those annotation artifacts. `reproducibility/evaluation_labels_template.csv` and `faculty_ranking_template.csv` are empty schemas, not data.
+These aggregate values are transcribed from the manuscript into `reproducibility/reported_results.json`; they have not been independently recomputed from the repository. The repository does not currently contain a distinct 200-row expert-labeled evaluation dataset, corresponding gold labels and predictions, or the faculty reference ranking. The question papers and answer keys in this repository are not a substitute for those annotation artifacts. `reproducibility/evaluation_labels_template.csv` and `faculty_ranking_template.csv` are empty schemas, not data.
 
 Use the provided evaluation utility with an approved labeled CSV:
 
@@ -139,7 +150,9 @@ The two 45-hour recalibration cases reported in the manuscript are recorded in `
 
 ## Data rights and privacy
 
-The source examination files are tracked in this public repository. Confirm that you have permission from the relevant rights holders to redistribute them and any question-level derivatives before sharing or using the repository in a public release. No redistribution permission is documented in this repository. The automated `data/` input directory and generated `output/` directory are ignored by Git; this prevents new local input/output files from being added by default, but it does not remove the source documents already tracked at the repository root.
+The question papers and answer keys in this repository, listed under [Examination papers and answer keys](#examination-papers-and-answer-keys), are the complete set shared by this project. No further question papers or answer keys will be added, shared or leaked, and requests for more papers will not be fulfilled. Please do not upload or contribute additional examination papers to this repository.
+
+The `data/` input directory and generated `output/` directory are ignored by Git, so papers you copy into `data/` to run the pipeline locally, and the outputs generated from them, are not committed by default.
 
 Do not describe automatically generated labels as expert-verified ground truth. Keep gold labels and predictions distinct, document annotators and adjudication where appropriate, and remove personal or sensitive information before publishing any evaluation data.
 
