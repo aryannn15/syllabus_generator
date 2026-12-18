@@ -36,6 +36,41 @@ The individual source files that the combined PDFs were made from are also kept 
 
 The processing script reads supported documents from `data/` and currently accepts PDF and DOCX. To run it, copy the individual source files you want to process into `data/`. Use the individual files rather than the combined PDFs, because the script treats each input file as one paper. Legacy `.doc` files are included in the repository inventory but are not among the extensions handled by the current automated ingestion script.
 
+### Question-to-topic mapping
+
+Every question in the two combined PDFs has been mapped to a syllabus topic in [`DSA_Questions_Bloom_Topic_Mapping.xlsx`](DSA_Questions_Bloom_Topic_Mapping.xlsx). The spreadsheet lists 112 unique questions, one per row, with the primary topic, its confidence score and any secondary topics. Exact duplicate questions were removed; questions that differ in values or wording are kept as separate rows.
+
+The topics and confidence scores were produced by running this repository's own `map_topic()` function (`utils.py`) on each question, using the hybrid method described below. No values were assigned by hand.
+
+**Topic selection.** For each question, every syllabus topic receives a fused score that combines curriculum keyword rules with semantic similarity from the `all-MiniLM-L6-v2` sentence-embedding model:
+
+```text
+fused score S = 1.2 × rule score + 3.5 × embedding similarity
+```
+
+The topic with the highest fused score becomes the primary topic. Up to two other topics are kept as secondary topics when their fused score is at least `max(1.0, S_primary − 0.75)`, or at least 2.5 when the primary score is 4 or more. If the rule and embedding evidence is too weak, the question is marked `UNKNOWN` instead of being forced into a topic.
+
+**Confidence score.** The confidence of the primary topic is calculated by `compute_confidence()`:
+
+```text
+confidence = min(0.98, 0.25
+                 + 0.20 if a direct curriculum rule matched
+                 + min(0.35, 0.05 × S)
+                 + min(0.25, 0.35 × max(0, E))
+                 + 0.10 if the question has at least 8 words
+                 + 0.10 if answer text is available)
+```
+
+Here `S` is the primary topic's fused score and `E` is its embedding similarity. The value is rounded to two decimals, and `UNKNOWN` questions receive 0.20. For questions taken from answer keys, the answer text was extracted with the repository's `parse_entries()` and passed to the mapper, as the pipeline does. The score shows how strongly the evidence supports the chosen topic; it is not a probability that the mapping is correct.
+
+The spreadsheet has three sheets:
+
+- **Mapping**: each question with its primary topic and confidence, and its secondary topics.
+- **Details**: the source paper and question number, the fused score, rule score and embedding similarity behind each primary topic, the fused scores of secondary topics, and whether answer text was used.
+- **Method**: the formulas above and how they were applied.
+
+Across the 112 questions, 110 were mapped to a topic, with confidence scores from 0.62 to 0.98 (mean 0.96); 2 questions were returned as `UNKNOWN`. Secondary topics have no separate confidence score in this method; their fused scores are listed on the Details sheet.
+
 ### Main code and data
 
 - `main.py`, `utils.py`, `config.py`: document processing, question parsing, topic mapping, and Bloom-level rules.
